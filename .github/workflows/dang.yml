@@ -1,0 +1,34 @@
+name: Dang YouTube Viet An
+on:
+  workflow_dispatch:
+    inputs:
+      tag:  {description: 'Tên Release chứa video (vd: v-2026-12-10-sg-01). Bỏ trống nếu chỉ kiểm tra', required: false, default: ''}
+      kiem: {description: '1 = chỉ kiểm tra kết nối, không đăng', required: false, default: '0'}
+permissions:
+  contents: write
+concurrency: {group: dang-yt, cancel-in-progress: false}   # đăng lần lượt, không hủy nhau
+jobs:
+  dang:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Đăng
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_VIETAN_REFRESH: ${{ secrets.YT_VIETAN_REFRESH }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag }}
+          KIEM: ${{ github.event.inputs.kiem }}
+        run: |
+          if [ "$KIEM" = "1" ]; then python3 dang.py kiem; exit $?; fi
+          mkdir -p tai && gh release download "$TAG" -D tai
+          python3 dang.py tai
+      - name: Ghi sổ + dọn Release
+        if: always() && github.event.inputs.kiem != '1'
+        env: {GH_TOKEN: '${{ github.token }}', TAG: '${{ github.event.inputs.tag }}'}
+        run: |
+          git config user.name "vietan-bot"; git config user.email "bot@users.noreply.github.com"
+          git add so-da-dang.json 2>/dev/null && git commit -m "Ghi sổ $TAG [skip ci]" && git push || true
+          if grep -q "\"$TAG\"" so-da-dang.json 2>/dev/null; then gh release delete "$TAG" -y --cleanup-tag || true; fi
